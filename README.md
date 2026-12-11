@@ -8,8 +8,9 @@
 
 - **Frontend:** ReactJS (Vite) chạy tại `http://localhost:5173`
 - **Backend:** Node.js (`type: "module"`), Express.js, Mongoose chạy tại `http://localhost:5000`
-- **Database:** MongoDB Atlas hoặc MongoDB Local (database: `job_portal`), kết nối qua `backend/config/db.js` bằng `process.env.MONGO_URI`
-- **Thư viện backend chính:** `express`, `mongoose`, `jsonwebtoken`, `bcryptjs`, `multer`, `cors`, `dotenv`, `nodemon`
+- **Database:** MongoDB Atlas hoặc MongoDB Local (database: `job_portal`), kết nối qua `connectDB` bằng `process.env.MONGO_URI`
+- **Dependencies khai báo trong `backend/package.json`:** `bcryptjs` (`^2.4.3`), `cors` (`^2.8.5`), `dotenv` (`^16.4.5`), `express` (`^4.19.2`), `jsonwebtoken` (`^9.0.2`), `mongoose` (`^8.4.0`), `multer` (`^1.4.5-lts.1`), devDependency `nodemon` (`^3.1.0`)
+- **Bản thực tế đã khóa trong `backend/package-lock.json`:** `bcryptjs` (`3.0.3`), `cors` (`2.8.6`), `dotenv` (`18.0.10`), `express` (`5.3.0`), `jsonwebtoken` (`9.0.3`), `mongoose` (`9.13.1`), `multer` (`2.5.0`), devDependency `nodemon` (`3.1.14`)
 
 ---
 
@@ -18,14 +19,6 @@
 ```text
 job-portal-mern-main/
 ├── backend/
-│   ├── config/
-│   │   └── db.js
-│   ├── controllers/
-│   │   ├── adminController.js
-│   │   ├── applicationController.js
-│   │   ├── authController.js
-│   │   ├── jobController.js
-│   │   └── taskController.js
 │   ├── middlewares/
 │   │   ├── authMiddleware.js
 │   │   ├── errorMiddleware.js
@@ -35,6 +28,7 @@ job-portal-mern-main/
 │   │   ├── InterviewTask.js
 │   │   ├── Job.js
 │   │   └── User.js
+│   ├── node_modules/
 │   ├── routes/
 │   │   ├── adminRoutes.js
 │   │   ├── applicationRoutes.js
@@ -42,19 +36,21 @@ job-portal-mern-main/
 │   │   ├── jobRoutes.js
 │   │   └── taskRoutes.js
 │   ├── uploads/
+│   │   └── .gitkeep
 │   ├── .env
 │   ├── .env.example
+│   ├── package-lock.json
 │   ├── package.json
 │   ├── seed.js
 │   └── server.js
 ├── frontend/
 │   ├── public/
 │   ├── src/
-│   ├── .env
 │   ├── .env.example
 │   ├── .gitignore
 │   ├── .oxlintrc.json
 │   ├── index.html
+│   ├── package-lock.json
 │   ├── package.json
 │   ├── README.md
 │   └── vite.config.js
@@ -188,9 +184,16 @@ Mở trình duyệt tại:
 
 ---
 
-## 6. Phân quyền, Upload CV & Danh sách API Endpoints
+## 6. Mô hình dữ liệu, Phân quyền, Upload CV & API Endpoints
 
-- **Xác thực & Phân quyền:** JWT có hạn `7d` (`{ id, role }`). `verifyToken` kiểm tra `Authorization: Bearer <token>`, giải mã qua `JWT_SECRET`, loại bỏ `password` và chặn nếu tài khoản không tồn tại hoặc `isActive === false`. `authorizeRoles(...allowedRoles)` kiểm tra `req.user.role` thuộc `candidate`, `recruiter`, `admin`; với các thao tác trên tin/hồ sơ/bài test riêng, controller còn kiểm tra quyền sở hữu (`recruiterId`) hoặc `role === 'admin'`.
+### Các Model chính (`models/`)
+- **`User`:** `fullName`, `email` (unique), `password` (tối thiểu 6 ký tự), `role` (`admin`, `recruiter`, `candidate` — mặc định `candidate`), `isActive` (mặc định `true`), `companyName`, `phone`, `avatar`.
+- **`Job`:** `title`, `description`, `requirements`, `category`, `location`, `salaryRange`, `jobType` (`Full-time`, `Part-time`, `Internship`, `Remote`), `deadline`, `status` (`open`, `closed` — mặc định `open`), `recruiterId` (ref `User`).
+- **`Application`:** `jobId` (ref `Job`), `candidateId` (ref `User`), `cvUrl` (bắt buộc), `coverLetter`, `status` (`pending`, `interview`, `accepted`, `rejected` — mặc định `pending`), `score` (`0–100`), `feedback`; có unique index `{ jobId: 1, candidateId: 1 }` chống nộp trùng.
+- **`InterviewTask`:** `jobId` (ref `Job`), `title`, `instructions`, `dueDate`, và mảng `submissions` gồm `candidateId` (ref `User`), `submissionUrl` (bắt buộc), `note`, `grade` (`0–100`), `submittedAt`.
+
+### Phân quyền & Upload CV
+- **Xác thực & Phân quyền:** JWT có hạn `7d` (`{ id, role }`). `verifyToken` kiểm tra `Authorization: Bearer <token>`, giải mã qua `JWT_SECRET`, loại bỏ `password` và chặn nếu tài khoản không tồn tại hoặc `isActive === false`. `authorizeRoles(...allowedRoles)` kiểm tra `req.user.role` thuộc `candidate`, `recruiter`, `admin`; các thao tác chỉnh sửa/xóa/đánh giá/chấm điểm còn kiểm tra quyền sở hữu (`recruiterId`) hoặc `role === 'admin'`.
 - **Upload CV (`uploadMiddleware.js`):** Chỉ nhận file định dạng `.pdf` (`application/pdf` hoặc đuôi `.pdf`), dung lượng tối đa `5MB`. File lưu vào thư mục `uploads/` theo mẫu `<timestamp>-<ten-khong-dau-toi-da-60-ky-tu>.pdf` và truy cập qua `/uploads/<ten-file>`.
 
 ### Hệ thống & Sức khỏe
@@ -239,9 +242,9 @@ Các lỗi được chuẩn hóa qua `notFoundHandler` và `errorHandler` theo �
 - **File CV quá dung lượng hoặc sai định dạng (`HTTP 400`):** Chỉ chấp nhận file `.pdf` (dung lượng tối đa `5MB`, vượt mức sẽ báo `LIMIT_FILE_SIZE`).
 - **Sai định dạng ID (`CastError` — HTTP `400`):** Giá trị `:id` hoặc `:jobId` trên URL không đúng định dạng ObjectId hợp lệ.
 - **Lỗi dữ liệu / validation (`ValidationError` — HTTP `400`):** Dữ liệu gửi lên không thỏa mãn ràng buộc schema.
-- **Trùng dữ liệu (`HTTP 409`):** Email đăng ký đã tồn tại, ứng viên nộp trùng hồ sơ cho cùng một `jobId`, hoặc lỗi unique index MongoDB (`code: 11000`).
+- **Trùng dữ liệu (`HTTP 409`):** Email đăng ký đã tồn tại, ứng viên nộp trùng hồ sơ cho cùng một `jobId` (unique index `{ jobId: 1, candidateId: 1 }`), hoặc lỗi unique index MongoDB (`code: 11000`).
 - **Lỗi `401` / `403` khi gọi API:** Kiểm tra header `Authorization: Bearer <token>`, `JWT_SECRET` trong `backend/.env`, trạng thái `isActive` của tài khoản, `role` (`candidate`, `recruiter`, `admin`) và quyền sở hữu tài nguyên.
 - **Lỗi `404` khi gọi API ở frontend:** Kiểm tra `VITE_API_URL` trong `frontend/.env`, đường dẫn gọi API và các file router trong `backend/routes/` đã được gắn đủ bằng `app.use(...)` trong `backend/server.js`.
-- **Lỗi validation khi chạy `npm run seed` (`role`):** Kiểm tra `User.js` có cho phép `role: "recruiter"` trong `enum` hay không (`["candidate", "recruiter", "admin"]`), đồng thời kiểm tra các trường trong `User.js` và `Job.js` có khớp với dữ liệu mà `seed.js` đang chèn.
+- **Lỗi validation khi chạy `npm run seed` hoặc gọi API (`role` / `jobType` / `status`):** Đảm bảo `User.js` dùng `role: ['admin', 'recruiter', 'candidate']` và `Job.js` dùng đúng các trường/giá trị enum (`Full-time`, `Part-time`, `Internship`, `Remote` và `open`, `closed`) khớp với `seed.js` và controller.
 - **Lỗi kết nối MongoDB Atlas / MongoDB Local & thoát tiến trình (`process.exit(1)`):** `connectDB` sẽ ghi `MongoDB Connection Error` và dừng tiến trình nếu thiếu/sai `MONGO_URI`, dịch vụ MongoDB Local chưa bật (`Start-Service MongoDB`), sai tên database `job_portal`, chưa mở Network Access IP (`0.0.0.0/0`) trên MongoDB Atlas hoặc mạng chặn cổng kết nối database (thử phát 4G để kiểm tra).
 - **`nodemon` báo `app crashed`:** Kiểm tra đường dẫn `import` trong `backend/server.js`, controllers, middlewares và models có đúng tên file và cú pháp ES module hay không.
